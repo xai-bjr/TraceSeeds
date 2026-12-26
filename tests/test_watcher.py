@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -104,7 +106,8 @@ class WatcherTests(unittest.TestCase):
             (root / ".git" / "config").write_text("exclude", encoding="utf-8")
             output = root / "trace.json"
             output.write_text("{}", encoding="utf-8")
-            snapshot = watcher.collect_snapshot(root, output)
+            snapshot, complete = watcher.collect_snapshot(root, output)
+            self.assertTrue(complete)
             self.assertEqual(set(snapshot), {"normal.txt"})
 
     def test_existing_signed_manifest_is_not_mutated(self):
