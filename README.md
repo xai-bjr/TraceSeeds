@@ -53,6 +53,7 @@ Imported manifests replace the current workspace only after confirmation. Export
 - **ECDSA signatures** verify that the manifest payload matches the public key embedded in that manifest. The key is self-generated in the browser; it does not certify the signer's real-world identity. Establish trust in the public key through a separate trusted channel.
 - The private signing key is stored in browser-local IndexedDB when supported. Clearing browser site data can remove the key. Signed manifests remain verifiable with their included public key.
 - Browser-local storage is not a secure vault. Protect the device account and export important manifests to a separately controlled location.
+- Exported manifests can contain filenames, timestamps, hashes, transformation names, parameters, notes, and event history. Review them for sensitive information before sharing; a digital signature does not make the contents safe to disclose.
 - The demo graph contains synthetic example relationships. It is not evidence from a real device or investigation.
 
 ## Automated tests
