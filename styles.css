@@ -220,3 +220,55 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   .map-legend-inline span { gap: 4px; }
   .inspector { bottom: 54px; }
 }
+
+
+/* TraceSeed 0.2 product controls, records and verification dialogs */
+.session-tools { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
+.session-tools button { border:1px solid rgba(156,180,207,.16); background:rgba(255,255,255,.025); color:#9fb2c6; border-radius:6px; padding:7px 6px; font-size:9px; cursor:pointer; }
+.session-tools button:last-child { grid-column:1 / -1; color:#e1c36c; }
+.session-tools button:hover { border-color:rgba(57,198,166,.35); color:#dce9f3; }
+.inspector-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:12px; }
+.inspector-actions .button { padding:8px 7px; font-size:9px; }
+.dialog { width:min(590px,calc(100vw - 28px)); max-height:calc(100vh - 34px); overflow:auto; border:1px solid rgba(143,170,199,.28); border-radius:15px; padding:0; background:#14243a; color:var(--text); box-shadow:0 24px 90px rgba(0,0,0,.55); }
+.dialog::backdrop { background:rgba(2,8,16,.72); backdrop-filter:blur(5px); }
+.dialog form { padding:21px; }
+.dialog-head { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; padding:20px 21px 15px; border-bottom:1px solid var(--line); }
+.dialog form .dialog-head { padding:0 0 16px; margin-bottom:15px; }
+.dialog-head h2 { margin:7px 0 5px; font-size:19px; letter-spacing:-.35px; }
+.dialog-head p { margin:0; color:#91a4b9; font-size:10px; line-height:1.5; }
+.dialog-head .icon-button { flex:0 0 auto; }
+.form-field { display:flex; flex-direction:column; gap:6px; margin:12px 0; color:#aabbd0; font-size:10px; font-weight:650; }
+.form-field input,.form-field select,.form-field textarea { width:100%; min-width:0; border:1px solid rgba(156,180,207,.2); border-radius:7px; background:#0e1a2a; padding:10px 11px; color:#e4edf6; font-size:11px; outline:none; }
+.form-field select[multiple] { min-height:100px; }
+.form-field textarea { resize:vertical; line-height:1.5; }
+.form-field input:focus,.form-field select:focus,.form-field textarea:focus { border-color:rgba(57,198,166,.7); }
+.form-field small { font-size:8px; color:#778da4; font-weight:400; }
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.dialog-warning { padding:10px 11px; border:1px solid rgba(229,196,79,.2); border-radius:7px; color:#b8a979; background:rgba(229,196,79,.045); font-size:9px; line-height:1.55; }
+.dialog-actions { display:flex; justify-content:flex-end; gap:8px; padding:14px 21px 19px; }
+.dialog form .dialog-actions { padding:12px 0 0; }
+.result-dialog { padding-bottom:5px; }
+.report-line { display:flex; align-items:flex-start; gap:10px; margin:12px 20px; padding:10px 11px; border:1px solid var(--line); background:rgba(255,255,255,.018); border-radius:8px; }
+.report-line > span { width:18px; height:18px; display:grid; place-items:center; border-radius:50%; font-weight:800; font-size:11px; flex:0 0 auto; }
+.report-line strong { display:block; color:#dce8f3; font-size:10px; }
+.report-line small { display:block; margin-top:4px; color:#879bb1; font-size:9px; line-height:1.5; }
+.report-ok > span { color:#80e2c6; background:rgba(57,198,166,.14); }
+.report-warn > span { color:#edc76d; background:rgba(229,196,79,.12); }
+.result-dialog > .dialog-actions { padding-top:7px; }
+@media (max-width:1050px) {
+  .top-actions .button { padding:9px 10px; font-size:10px; }
+  .brand { min-width:215px; }
+}
+@media (max-width:760px) {
+  .top-actions #recordTransformButton { display:none; }
+  .top-actions #exportTop { display:none; }
+  .top-actions #signExportButton { font-size:0; width:35px; height:35px; padding:0; }
+  .top-actions #signExportButton:after { content:"✎"; font-size:15px; }
+  .session-tools { grid-template-columns:1fr 1fr; }
+}
+@media (max-width:420px) {
+  .form-row { grid-template-columns:1fr; gap:0; }
+  .dialog form { padding:16px; }
+  .dialog-head { padding:16px; }
+  .dialog-actions { padding:12px 16px 16px; }
+}
