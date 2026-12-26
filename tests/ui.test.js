@@ -26,7 +26,7 @@ test("main workflow controls are present", () => {
 
 test("all static app element references resolve to HTML controls", () => {
   const dynamicIds = new Set(["recordFromSelected","verifySelectedFile"]);
-  const refs = Array.from(app.matchAll(/\\$\\("([^"]+)"\\)/g)).map(match => match[1]);
+  const refs = Array.from(app.matchAll(/\$\("([^"]+)"\)/g)).map(match => match[1]);
   const missing = Array.from(new Set(refs)).filter(id => !dynamicIds.has(id) && !html.includes('id="' + id + '"'));
   assert.deepEqual(missing, []);
 });
