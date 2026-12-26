@@ -20,11 +20,18 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          mkdir -p tests docs
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/core.js" -o core.js
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/app.js" -o app.js
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/index.html" -o index.html
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/tests/core.test.js" -o tests/core.test.js
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/tests/ui.test.js" -o tests/ui.test.js
+          set -euo pipefail
+          fetch_source() {
+            local source_path="$1"
+            local output_path="$2"
+            curl --location --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/${source_path}" -o "${output_path}"
+            test -s "${output_path}"
+          }
+          mkdir -p tests
+          fetch_source core.js core.js
+          fetch_source app.js app.js
+          fetch_source index.html index.html
+          fetch_source tests/core.test.js tests/core.test.js
+          fetch_source tests/ui.test.js tests/ui.test.js
       - name: Run dependency-free tests
         run: node --test
