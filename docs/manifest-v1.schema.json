@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xai-bjr.github.io/TraceSeeds/schemas/provenance-manifest-v1.schema.json",
+  "title": "TraceSeed Provenance Manifest v1",
+  "description": "Portable record of artefacts, user-described transformations, and a hash-linked event history. A manifest is not proof of authorship or factual truth.",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "createdAt",
+    "generator",
+    "artifacts",
+    "transformations",
+    "events"
+  ],
+  "properties": {
+    "schema": {
+      "const": "traceseed.provenance"
+    },
+    "version": {
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "generator": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "const": "TraceSeed"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "notice": {
+      "type": "string"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[A-Fa-f0-9]{64}$"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fileLastModifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "fileLastModifiedNote": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "source",
+              "derived",
+              "delivery",
+              "evidence"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "derivedBy": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "lastVerification": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "match": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "at",
+              "match"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "transformations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tool",
+          "inputIds",
+          "outputId",
+          "occurredAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inputIds": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "outputId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "statementType": {
+            "const": "user-recorded"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "sequence",
+          "occurredAt",
+          "type",
+          "data",
+          "previousHash",
+          "hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data": {
+            "type": "object"
+          },
+          "previousHash": {
+            "type": "string",
+            "pattern": "^(GENESIS|[A-Fa-f0-9]{64})$"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[A-Fa-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "publicKeySpki",
+        "signature",
+        "signedAt"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ECDSA-P256-SHA256"
+        },
+        "publicKeySpki": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "signature": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "signedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "statement": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
