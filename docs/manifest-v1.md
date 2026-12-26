@@ -19,9 +19,32 @@ The portable file format used by TraceSeed is identified by:
 
 A transformation records the input artefact IDs, output artefact ID, operation name, tool and optional version, parameters, notes, and user-entered event time. The current application labels these as \`user-recorded\`.
 
-TraceSeed does not monitor other applications or independently observe a transformation. A record means that the workspace author entered that statement. It is not independent proof that the stated operation occurred.
+TraceSeed does not infer what an application did internally. A `user-recorded` transformation means the workspace author entered that statement. A `filesystem-observed` transformation means the watcher observed a new content version at a path and linked it to the last observed version at that same path. The latter is not proof that the file was created by a particular tool, user, or workflow.
 
 The transformation graph must be acyclic. Every input and output ID must refer to an artefact in the same manifest.
+
+## Filesystem watcher observations
+
+The optional Python watcher polls one directory and its subdirectories. It records files present during its baseline scan, later content changes, and paths no longer present during a scan. On content change, it creates a new artefact version and a `filesystem-observed` transformation connecting the last observed version to the new one.
+
+Watcher events use the same canonical JSON and SHA-256 event-chain construction described above, allowing the browser verifier to check a watcher-created manifest.
+
+Polling is not a complete operating-system audit log:
+
+- Changes that happen and are reversed between scans can be missed.
+- The watcher cannot identify the user, process, application, or exact time responsible for a change.
+- File modification times are host-reported metadata, not trusted timestamps.
+- Files larger than the configured limit and configured/excluded directories are skipped.
+- The watcher needs to be running to observe changes; after downtime it can compare current state with the last scan but cannot reconstruct intermediate versions.
+- It hashes file contents to detect content changes. It does not copy or retain the contents.
+
+Run it with:
+
+~~~bash
+python watcher/traceseed_watch.py ./folder-to-watch --output ./folder-history.traceseed.json
+~~~
+
+By default, the manifest is placed beside the watched directory. Keep the manifest outside the watched directory and protect it from modification. Import the generated JSON in the TraceSeed browser app using **Import manifest**.
 
 ## Event-chain construction
 
