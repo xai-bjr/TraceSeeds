@@ -6,12 +6,14 @@
 
 TraceSeed turns artefact relationships into an explorable graph. It is designed for people who need to review file lineage, compare content fingerprints, record transformations, and exchange a portable provenance manifest.
 
-## Current capabilities (0.2 prototype)
+## Current capabilities (0.3 prototype)
 
 - Interactive relationship graph with pan, zoom, filtering, and connected-node highlighting.
 - Import files into a browser-local workspace and calculate actual SHA-256 fingerprints.
 - Persist artefact metadata, transformation records, and event history in IndexedDB where supported.
 - Record user-described transformations with one or more inputs, one output, tool/version, parameters, timestamp, and notes.
+- Monitor a local directory with the optional Python watcher; record observed file creation, content changes, and deletion as new artefacts and hash-linked events.
+- Import watcher-generated manifests into the browser graph; distinguish filesystem-observed changes from user-entered transformation claims.
 - Validate manifest structure, required artefact references, and acyclic transformation lineage.
 - Maintain a hash-linked event history and verify the event chain.
 - Export and import versioned JSON provenance manifests.
@@ -22,7 +24,7 @@ TraceSeed turns artefact relationships into an explorable graph. It is designed 
 
 ## Run locally
 
-Requires a modern browser with Web Crypto and IndexedDB support. HTTPS or localhost is required for cryptographic operations.
+Requires a modern browser with Web Crypto and IndexedDB support. HTTPS or localhost is required for cryptographic operations. The optional filesystem watcher requires Python 3.10 or newer and uses only the Python standard library.
 
 ~~~bash
 git clone https://github.com/xai-bjr/TraceSeeds.git
@@ -32,7 +34,7 @@ python -m http.server 8000
 
 Open http://localhost:8000.
 
-No runtime package installation is required. The Node.js test suite uses built-in modules only.
+No runtime package installation is required. The browser app uses no backend. The Node.js and Python test suites use built-in modules and standard-library tools only.
 
 ## How to use the workspace
 
@@ -45,6 +47,26 @@ No runtime package installation is required. The Node.js test suite uses built-i
 
 Imported manifests replace the current workspace only after confirmation. Export your current manifest first if you want to preserve it.
 
+
+## Automatic filesystem observation
+
+The local watcher records changes in a folder while it is running. It does not upload or retain file contents.
+
+~~~bash
+python watcher/traceseed_watch.py "C:/path/to/folder" --output "C:/path/to/folder-history.traceseed.json"
+~~~
+
+- Default poll interval: 2 seconds (`--interval`).
+- Stable files are fully re-hashed every 30 seconds by default (`--full-hash-interval`); changes to size or host modification time trigger an immediate hash.
+- Files larger than 512 MiB are skipped by default (`--max-file-mb`).
+- Common generated directories such as `.git`, `.venv`, `node_modules`, `build`, and `dist` are excluded by default. Add more relative-path globs with `--exclude`.
+- Use `--once` for a single baseline/reconciliation scan.
+- Keep the manifest outside the watched folder. The default output, when `--output` is omitted, is placed beside the watched directory.
+
+After the watcher creates a manifest, open the TraceSeed browser app and use **Import manifest**. The graph will show the files and observed versions. A `filesystem-observed` edge means the watcher saw different bytes at the same relative path; it does not identify the process or person responsible.
+
+**Polling limitations:** very short-lived changes between scans can be missed. During downtime, the watcher can compare the current state with the last recorded state but cannot reconstruct intermediate versions. Incomplete scans do not generate deletion claims. File modification times are host metadata, not trusted timestamps.
+
 ## Manifest format
 
 The portable format is documented in [docs/manifest-v1.md](docs/manifest-v1.md), with its machine-readable [JSON Schema](docs/manifest-v1.schema.json).
@@ -52,7 +74,7 @@ The portable format is documented in [docs/manifest-v1.md](docs/manifest-v1.md),
 ## Integrity model and security boundaries
 
 - **SHA-256 fingerprints** detect byte differences when compared with a trusted recorded digest. A digest does not prove who created a file, where it came from, or when it existed.
-- **Transformation records** are user-entered statements. TraceSeed does not automatically observe other applications or independently prove that an operation took place.
+- **User-recorded transformations** are statements entered by the workspace author. **Filesystem-observed transformations** mean the watcher observed a different byte fingerprint at a path between scans; the responsible user and application remain unknown.
 - **Hash-linked events** detect changes to the recorded event payloads or ordering when a manifest is verified. They do not prevent a person with control of the local browser profile from replacing the entire workspace and recomputing its history.
 - **ECDSA signatures** verify that the manifest payload matches the public key embedded in that manifest. The key is self-generated in the browser; it does not certify the signer's real-world identity. Establish trust in the public key through a separate trusted channel.
 - The private signing key is stored in browser-local IndexedDB when supported. Clearing browser site data can remove the key. Signed manifests remain verifiable with their included public key.
@@ -66,11 +88,11 @@ The portable format is documented in [docs/manifest-v1.md](docs/manifest-v1.md),
 npm test
 ~~~
 
-The test suite covers canonical JSON serialization, SHA-256 output, manifest structure, missing references, cyclic lineage, and event-chain tampering/reordering.
+The Node.js tests cover canonical JSON serialization, SHA-256 output, manifest structure, missing references, cyclic lineage, event-chain tampering, ECDSA signatures, and UI wiring. The Python tests cover filesystem baselines, content revisions, metadata-only changes, deletion observations, incomplete scans, and cross-language event-chain verification.
 
 ## Roadmap
 
-- Automated watchers/connectors that record transformations from supported applications.
+- Native OS audit integrations for process and user attribution (not provided by the polling watcher).
 - Import/export adapters for common provenance formats.
 - External timestamping and trusted identity verification.
 - More complete evidence review, timeline, and comparison tools.
