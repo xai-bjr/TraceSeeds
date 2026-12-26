@@ -2,22 +2,22 @@
 
 The portable file format used by TraceSeed is identified by:
 
-- Schema identifier: \`traceseed.provenance\`
-- Version: \`1\`
+- Schema identifier: `traceseed.provenance`
+- Version: `1`
 - JSON Schema: [manifest-v1.schema.json](manifest-v1.schema.json)
 
 ## Top-level records
 
 | Field | Purpose |
 |---|---|
-| \`artifacts\` | File metadata and optional SHA-256 content fingerprints. File bytes are not embedded. |
-| \`transformations\` | User-described operations connecting one or more input artefacts to one output artefact. |
-| \`events\` | Hash-linked records of TraceSeed workspace actions. |
-| \`signature\` | Optional ECDSA P-256 signature over the manifest payload, excluding the signature object itself. |
+| `artifacts` | File metadata and optional SHA-256 content fingerprints. File bytes are not embedded. |
+| `transformations` | User-described operations connecting one or more input artefacts to one output artefact. |
+| `events` | Hash-linked records of TraceSeed workspace actions. |
+| `signature` | Optional ECDSA P-256 signature over the manifest payload, excluding the signature object itself. |
 
 ## Transformation semantics
 
-A transformation records the input artefact IDs, output artefact ID, operation name, tool and optional version, parameters, notes, and user-entered event time. The current application labels these as \`user-recorded\`.
+A transformation records the input artefact IDs, output artefact ID, operation name, tool and optional version, parameters, notes, and user-entered event time. The current application labels these as `user-recorded`.
 
 TraceSeed does not infer what an application did internally. A `user-recorded` transformation means the workspace author entered that statement. A `filesystem-observed` transformation means the watcher observed a new content version at a path and linked it to the last observed version at that same path. The latter is not proof that the file was created by a particular tool, user, or workflow.
 
@@ -50,7 +50,7 @@ By default, the manifest is placed beside the watched directory. Keep the manife
 
 Each event has the following hash payload:
 
-\`\`\`json
+```json
 {
   "id": "event identifier",
   "sequence": 1,
@@ -59,15 +59,15 @@ Each event has the following hash payload:
   "data": {},
   "previousHash": "GENESIS"
 }
-\`\`\`
+```
 
-The payload is serialized as canonical JSON (object keys sorted recursively, UTF-8 encoded) and hashed with SHA-256. The first event uses \`GENESIS\`; each later event uses the previous event's hash. The \`hash\` field itself is excluded from its own payload.
+The payload is serialized as canonical JSON (object keys sorted recursively, UTF-8 encoded) and hashed with SHA-256. The first event uses `GENESIS`; each later event uses the previous event's hash. The `hash` field itself is excluded from its own payload.
 
 This detects accidental or unauthorised changes to individual event payloads and ordering when the chain is checked. It does not prevent someone controlling the whole local workspace from replacing the complete event history and recomputing it.
 
 ## Digital signatures
 
-TraceSeed 0.2 signs the canonical JSON representation of the complete manifest with the \`signature\` property omitted. The algorithm is ECDSA over P-256 with SHA-256. Public keys are exported as SubjectPublicKeyInfo (SPKI) and base64 encoded. Web Crypto signatures use the platform's ECDSA signature representation.
+TraceSeed 0.2 signs the canonical JSON representation of the complete manifest with the `signature` property omitted. The algorithm is ECDSA over P-256 with SHA-256. Public keys are exported as SubjectPublicKeyInfo (SPKI) and base64 encoded. Web Crypto signatures use the platform's ECDSA signature representation.
 
 A verifier checks that the payload matches the signature and public key included in the manifest. The public key is self-generated in the browser and is not a trusted identity certificate. Verify the key owner separately before relying on a signature.
 
