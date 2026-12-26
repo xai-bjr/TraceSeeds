@@ -120,5 +120,40 @@ class WatcherTests(unittest.TestCase):
                 watcher.load_manifest(output)
 
 
+    def test_incomplete_scan_does_not_claim_skipped_file_was_deleted(self):
+        manifest = watcher.empty_manifest()
+        manifest["watchState"]["entries"]["large.bin"] = {
+            "artifactId": "art-existing", "sha256": watcher.sha256_text("old"),
+            "sizeBytes": 3, "modifiedNs": 1, "exists": True
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "watch"
+            root.mkdir()
+            (root / "large.bin").write_bytes(b"larger than limit")
+            output = root.parent / "manifest.json"
+            snapshot, complete = watcher.collect_snapshot(root, output, max_file_bytes=2)
+            self.assertFalse(complete)
+            stats = watcher.process_observations(manifest, snapshot, scan_complete=complete)
+            self.assertEqual(stats["deleted"], 0)
+            self.assertTrue(manifest["watchState"]["entries"]["large.bin"]["exists"])
+
+    def test_python_watcher_event_chain_verifies_in_browser_core(self):
+        events = []
+        watcher.new_event(events, "artifact.created-observed", {"relativePath": "folder/тест.txt"}, "2026-12-26T00:00:01.000Z")
+        watcher.new_event(events, "artifact.modified", {"relativePath": "folder/тест.txt", "sizeBytes": 4}, "2026-12-26T00:00:02.000Z")
+        script = (
+            "const Core=require('./core.js');"
+            "Core.verifyEventChain(JSON.parse(process.argv[1])).then(result=>{"
+            "console.log(JSON.stringify(result));if(!result.valid)process.exit(1);"
+            "}).catch(error=>{console.error(error);process.exit(2);});"
+        )
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run(
+            ["node", "-e", script, json.dumps(events, ensure_ascii=False)],
+            cwd=root, text=True, capture_output=True, check=False
+        )
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
