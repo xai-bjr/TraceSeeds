@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1424">
+  <meta name="description" content="TraceSeed — explore digital file provenance, transformations and integrity evidence through an interactive relationship map.">
+  <meta property="og:title" content="TraceSeed — Provenance Workspace">
+  <meta property="og:description" content="See where files came from, how they changed, and what evidence is available.">
+  <meta property="og:type" content="website">
+  <title>TraceSeed — Provenance Workspace</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="TraceSeed home">
+        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 8h30M5 16h22M5 24h27M5 32h17" /><circle cx="31" cy="16" r="3"/><circle cx="26" cy="32" r="3"/></svg></span>
+        <span class="brand-copy"><strong>TraceSeed</strong><small>Digital Provenance Workspace</small></span>
+      </a>
+      <div class="topbar-center"><span class="live-dot"></span><span>LOCAL SESSION</span><span class="top-separator">/</span><span id="sessionLabel">DEMO DATASET</span></div>
+      <div class="top-actions">
+        <label class="button button-primary import-button" for="fileInput"><span class="button-icon">＋</span> Import files</label>
+        <input id="fileInput" class="visually-hidden" type="file" multiple>
+        <button class="button button-quiet" id="exportTop" type="button"><span class="button-icon">↧</span> Export manifest</button>
+        <button class="avatar" id="aboutButton" type="button" aria-label="About TraceSeed">TS</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> WORKSPACE</div>
+            <h1>Relationship map</h1>
+            <p>Explore artefact lineage and evidence.</p>
+          </div>
+          <button class="icon-button sidebar-collapse" id="collapseSidebar" type="button" aria-label="Collapse file panel">‹</button>
+        </div>
+
+        <section class="summary-grid" aria-label="Session summary">
+          <div class="summary-card"><span>ARTEFACTS</span><strong id="artifactCount">14</strong></div>
+          <div class="summary-card"><span>RELATIONSHIPS</span><strong id="relationshipCount">18</strong></div>
+          <div class="summary-card"><span>FINGERPRINTS</span><strong id="fingerprintCount">05</strong></div>
+        </section>
+
+        <div class="section-heading">
+          <div><span class="section-symbol">▤</span><h2>Files overview</h2><span class="count-pill" id="listCount">14</span></div>
+          <span class="muted-micro">SESSION</span>
+        </div>
+        <div class="search-wrap">
+          <span class="search-icon">⌕</span>
+          <input id="searchInput" type="search" placeholder="Filter files, hashes, types..." autocomplete="off">
+          <kbd>/</kbd>
+        </div>
+
+        <div class="filter-caption">GRAPH FILTERS</div>
+        <div class="filter-grid">
+          <label class="filter-switch"><input type="checkbox" id="filterSources" checked><span class="switch-track"></span><span>Sources</span></label>
+          <label class="filter-switch"><input type="checkbox" id="filterTransforms" checked><span class="switch-track"></span><span>Transforms</span></label>
+          <label class="filter-switch"><input type="checkbox" id="filterDerived" checked><span class="switch-track"></span><span>Derived</span></label>
+          <label class="filter-switch"><input type="checkbox" id="filterEvidence" checked><span class="switch-track"></span><span>Evidence</span></label>
+        </div>
+        <div class="filter-row">
+          <label class="checkline"><input type="checkbox" id="hideIsolated"><span class="custom-check"></span> Hide isolated</label>
+          <button class="text-button" id="resetFilters" type="button">Reset filters</button>
+        </div>
+
+        <div class="file-toolbar">
+          <span>CURRENT SELECTION</span>
+          <div class="toolbar-buttons">
+            <button class="mini-action" id="keepButton" type="button" title="Keep selected artefact">♡ Keep</button>
+            <button class="mini-action danger" id="removeButton" type="button" title="Remove selected artefact from this session">× Remove</button>
+          </div>
+        </div>
+
+        <div class="file-list" id="fileList" aria-label="Files in this session"></div>
+
+        <div class="sidebar-footer">
+          <div class="session-actions">
+            <button class="button button-outline" id="applyRemovals" type="button">Apply removals <span id="removalCount">0</span></button>
+            <button class="button button-primary export-wide" id="exportButton" type="button">↧ Export evidence</button>
+          </div>
+          <div class="privacy-note"><span class="shield">◇</span><span><strong>Browser-local prototype</strong><small>Imported files are hashed locally. Contents are not uploaded.</small></span></div>
+        </div>
+      </aside>
+
+      <section class="map-panel" aria-label="Interactive provenance graph">
+        <div class="map-topline">
+          <button class="map-mobile-toggle" id="openSidebar" type="button">☷ Files</button>
+          <div class="map-legend-inline">
+            <span><i class="legend-dot source"></i> Source</span>
+            <span><i class="legend-dot transform"></i> Transform</span>
+            <span><i class="legend-dot derived"></i> Derived</span>
+            <span><i class="legend-dot evidence"></i> Evidence</span>
+          </div>
+          <div class="map-controls">
+            <button class="icon-button" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+            <span id="zoomLabel">100%</span>
+            <button class="icon-button" id="zoomIn" type="button" aria-label="Zoom in">＋</button>
+            <button class="icon-button fit-button" id="fitGraph" type="button" aria-label="Fit graph">⌗</button>
+          </div>
+        </div>
+
+        <div class="graph-viewport" id="graphViewport">
+          <svg id="graphSvg" viewBox="0 0 1800 1100" role="img" aria-label="File provenance relationship graph. Select a node to inspect it.">
+            <defs>
+              <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M 42 0 L 0 0 0 42" fill="none" stroke="#26354b" stroke-width="1" opacity=".48"/></pattern>
+              <radialGradient id="mapGlow"><stop offset="0" stop-color="#172943" stop-opacity=".64"/><stop offset="1" stop-color="#0b1424" stop-opacity="0"/></radialGradient>
+              <filter id="nodeGlow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <rect width="1800" height="1100" fill="#0b1424"/>
+            <rect width="1800" height="1100" fill="url(#grid)"/>
+            <ellipse cx="900" cy="510" rx="860" ry="630" fill="url(#mapGlow)"/>
+            <g id="graphWorld"></g>
+          </svg>
+          <div class="map-watermark"><span class="watermark-mark">TS</span><span>TRACESEED / PROVENANCE GRAPH</span></div>
+          <div class="graph-hint"><span class="hint-dot"></span> Select a node to inspect its lineage <span class="hint-divider">·</span> Drag to pan <span class="hint-divider">·</span> Scroll to zoom</div>
+          <div class="map-corner"><span>DEMO GRAPH</span><i></i><span id="visibleNodeCount">0 NODES</span></div>
+        </div>
+
+        <aside class="inspector" id="inspector">
+          <div class="inspector-head"><div><span class="eyebrow">ARTEFACT INSPECTOR</span><strong id="inspectorTitle">Select a node</strong></div><button class="icon-button" id="closeInspector" type="button" aria-label="Close details">×</button></div>
+          <div class="inspector-empty" id="inspectorEmpty"><span class="empty-symbol">◎</span><strong>No artefact selected</strong><p>Select any node in the relationship map to explore its metadata, parents and integrity evidence.</p></div>
+          <div class="inspector-body hidden" id="inspectorBody"></div>
+        </aside>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <div class="about-popover hidden" id="aboutPopover">
+          <button class="popover-close" id="closeAbout" type="button">×</button>
+          <strong>TraceSeed</strong>
+          <p>A visual workspace for exploring digital artefact provenance and integrity evidence.</p>
+          <small>Prototype 0.1 · Synthetic graph + local hashing</small>
+          <a href="https://github.com/xai-bjr/TraceSeeds" target="_blank" rel="noopener noreferrer">Source repository ↗</a>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
