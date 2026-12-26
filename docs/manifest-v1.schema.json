@@ -127,6 +127,12 @@
               "match"
             ],
             "additionalProperties": true
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "captureMethod": {
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -185,7 +191,10 @@
             "format": "date-time"
           },
           "statementType": {
-            "const": "user-recorded"
+            "enum": [
+              "user-recorded",
+              "filesystem-observed"
+            ]
           }
         },
         "additionalProperties": true
@@ -262,6 +271,67 @@
         },
         "statement": {
           "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "watchState": {
+      "type": "object",
+      "required": [
+        "version",
+        "entries"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "rootLabel": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "artifactId",
+              "sha256",
+              "sizeBytes",
+              "modifiedNs",
+              "exists"
+            ],
+            "properties": {
+              "artifactId": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[A-Fa-f0-9]{64}$"
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "modifiedNs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "modifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "exists": {
+                "type": "boolean"
+              },
+              "deletedObservedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "additionalProperties": true
+          }
         }
       },
       "additionalProperties": true
