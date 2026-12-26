@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local TraceSeed watcher manifests may contain private filenames and hashes
+*.traceseed.json
