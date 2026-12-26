@@ -458,9 +458,8 @@
       if(!report.lines.some(function(line){return line.title==="Event hash chain"&&line.ok;})){
         showReport("Import rejected",report.lines.concat([{ok:false,title:"History check failed",detail:"A manifest with an invalid event chain cannot be imported."}]));return;
       }
-      var signatureLine=report.lines.find(function(line){return line.title==="Manifest digital signature";});
-      if(manifest.signature&&signatureLine&&!signatureLine.ok){
-        showReport("Import rejected",report.lines.concat([{ok:false,title:"Signature check failed",detail:"A signed manifest with an invalid signature cannot replace this workspace."}]));return;
+      if(manifest.signature&&!report.valid){
+        showReport("Import rejected",report.lines.concat([{ok:false,title:"Signature check failed",detail:"A signed manifest must pass structure, event-chain and signature checks before import."}]));return;
       }
       if(!window.confirm("Replace the current TraceSeed workspace with "+manifest.artifacts.length+" artefacts and "+manifest.transformations.length+" transformations? Export the current workspace first if you want to keep it."))return;
       state.artifacts=manifest.artifacts;
