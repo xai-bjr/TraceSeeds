@@ -1,0 +1,12 @@
+{
+  "name": "traceseed",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local-first digital provenance and integrity workspace",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
