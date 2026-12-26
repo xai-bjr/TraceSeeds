@@ -66,3 +66,15 @@ test("event chain detects removed or reordered history", async () => {
   const result = await Core.verifyEventChain([second,first]);
   assert.equal(result.valid,false);
 });
+
+test("ECDSA P-256 signatures verify the manifest payload and reject changes", async () => {
+  const { webcrypto } = require("node:crypto");
+  const pair = await webcrypto.subtle.generateKey({ name:"ECDSA", namedCurve:"P-256" }, false, ["sign","verify"]);
+  const publicKey = await webcrypto.subtle.exportKey("spki", pair.publicKey);
+  const payload = Core.stableStringify(baseManifest());
+  const signature = await webcrypto.subtle.sign({ name:"ECDSA", hash:"SHA-256" }, pair.privateKey, new TextEncoder().encode(payload));
+  const imported = await webcrypto.subtle.importKey("spki", publicKey, { name:"ECDSA", namedCurve:"P-256" }, true, ["verify"]);
+  assert.equal(pair.privateKey.extractable, false);
+  assert.equal(await webcrypto.subtle.verify({ name:"ECDSA", hash:"SHA-256" }, imported, signature, new TextEncoder().encode(payload)), true);
+  assert.equal(await webcrypto.subtle.verify({ name:"ECDSA", hash:"SHA-256" }, imported, signature, new TextEncoder().encode(payload + " ")), false);
+});
