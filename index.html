@@ -159,7 +159,7 @@
       <label class="form-field"><span>Output artefact</span><select id="transformOutput" name="output" required></select></label>
       <label class="form-field"><span>Parameters (JSON, optional)</span><textarea id="transformParameters" rows="3" placeholder='{"format":"FLAC","sampleRate":48000}'></textarea></label>
       <label class="form-field"><span>Notes (optional)</span><textarea id="transformNotes" rows="2" maxlength="1000" placeholder="Who performed the operation? What should a reviewer know?"></textarea></label>
-      <p class="dialog-warning">This is a user-entered provenance statement. TraceSeed records what you report; it does not independently observe or prove the transformation occurred.</p>
+      <p class="dialog-warning">This is a user-entered provenance statement, not automatic observation. Do not enter passwords, API keys or confidential details; notes and parameters are included in exported manifests.</p>
       <div class="dialog-actions"><button class="button button-quiet" id="cancelTransform" type="button">Cancel</button><button class="button button-primary" type="submit">Save lineage record</button></div>
     </form>
   </dialog>
