@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   core-tests:
-    name: Manifest and integrity tests
+    name: Manifest, integrity and UI tests
     runs-on: ubuntu-latest
     steps:
       - name: Download the exact commit sources
@@ -20,8 +20,11 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
+          mkdir -p tests docs
           curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/core.js" -o core.js
-          mkdir -p tests
+          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/app.js" -o app.js
+          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/index.html" -o index.html
           curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/tests/core.test.js" -o tests/core.test.js
+          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/tests/ui.test.js" -o tests/ui.test.js
       - name: Run dependency-free tests
         run: node --test
