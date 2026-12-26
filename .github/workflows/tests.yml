@@ -17,11 +17,11 @@ jobs:
     steps:
       - name: Download the exact commit sources
         env:
-          REPOSITORY: \${{ github.repository }}
-          COMMIT_SHA: \${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/\${REPOSITORY}/\${COMMIT_SHA}/core.js" -o core.js
+          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/core.js" -o core.js
           mkdir -p tests
-          curl --fail --silent --show-error "https://raw.githubusercontent.com/\${REPOSITORY}/\${COMMIT_SHA}/tests/core.test.js" -o tests/core.test.js
+          curl --fail --silent --show-error "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/tests/core.test.js" -o tests/core.test.js
       - name: Run dependency-free tests
         run: node --test
