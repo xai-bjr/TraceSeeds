@@ -380,7 +380,7 @@ def process_observations(
     # Missing paths are treated as deletions only after a complete scan. If a
     # folder is unreadable or a file is skipped by the size limit, deletion
     # conclusions would be unsafe.
-    for relative_path in sorted(set(entries) - set(observed)) if scan_complete else []:
+    for relative_path in (sorted(set(entries) - set(observed)) if scan_complete else []):
         previous = entries[relative_path]
         if previous.get("exists", True):
             new_event(events, "artifact.deleted-observed", {
