@@ -27,7 +27,7 @@ jobs:
             curl --location --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT_SHA}/${source_path}" -o "${output_path}"
             test -s "${output_path}"
           }
-          mkdir -p tests
+          mkdir -p tests watcher
           fetch_source core.js core.js
           fetch_source app.js app.js
           fetch_source index.html index.html
