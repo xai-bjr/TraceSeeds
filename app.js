@@ -351,7 +351,6 @@
     state.transformations.push(transformation);
     var output=state.artifacts.find(function(a){return a.id===outputId;});
     if(output){output.kind="derived";output.status="Derived output";output.derivedBy=transformation.id;}
-    await appendEvent("transformation.recorded",{transformationId:transformation.id,inputIds:inputIds,outputId:outputId,tool:transformation.tool,name:transformation.name});
     var validation=Core.validateManifest(buildManifest());
     if(!validation.valid){
       state.transformations.pop();
@@ -359,6 +358,7 @@
       showToast("Transformation rejected: "+validation.errors[0]);
       return;
     }
+    await appendEvent("transformation.recorded",{transformationId:transformation.id,inputIds:inputIds,outputId:outputId,tool:transformation.tool,name:transformation.name});
     await persist();$("transformDialog").close();renderAll();selectNode(transformation.id);
     showToast("Lineage recorded. This is a user statement, not automatic process observation.");
   }
@@ -462,7 +462,6 @@
       state.transformations=manifest.transformations;
       state.events=manifest.events;
       state.keptIds=[];
-      state.signingKeyPair=null;
       await persist();renderAll();renderInspector(null);selectedId=null;
       showReport("Manifest imported",report.lines.concat([{ok:true,title:"Workspace loaded",detail:"The manifest's artefacts, transformation records and event history are now in this browser workspace."}]));
     }catch(error){showReport("Import failed",[{ok:false,title:"Manifest error",detail:error.message}]);}
