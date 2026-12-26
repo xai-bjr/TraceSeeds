@@ -180,19 +180,32 @@ def collect_snapshot(
     output_path: Path,
     exclude_patterns: list[str] | None = None,
     max_file_bytes: int = 512 * 1024 * 1024,
-) -> dict[str, dict[str, Any]]:
+    known_entries: dict[str, dict[str, Any]] | None = None,
+    full_hash_interval: float = 30.0,
+) -> tuple[dict[str, dict[str, Any]], bool]:
     root = root.resolve()
     output_path = output_path.resolve()
     patterns = exclude_patterns or []
+    known_entries = known_entries or {}
     snapshot: dict[str, dict[str, Any]] = {}
+    scan_complete = True
+    now_epoch = time.time()
 
-    for current_root, dirs, filenames in os.walk(root, topdown=True, followlinks=False):
+    def walk_error(error: OSError) -> None:
+        nonlocal scan_complete
+        scan_complete = False
+        print(f"[scan warning] {error}", file=sys.stderr)
+
+    for current_root, dirs, filenames in os.walk(root, topdown=True, followlinks=False, onerror=walk_error):
         current_path = Path(current_root)
         kept_dirs: list[str] = []
         for dirname in dirs:
             candidate = current_path / dirname
             relative = candidate.relative_to(root).as_posix()
-            if candidate.is_symlink() or should_exclude(relative, output_path, candidate, patterns):
+            if candidate.is_symlink():
+                scan_complete = False
+                continue
+            if should_exclude(relative, output_path, candidate, patterns):
                 continue
             kept_dirs.append(dirname)
         dirs[:] = kept_dirs
@@ -200,16 +213,34 @@ def collect_snapshot(
         for filename in filenames:
             candidate = current_path / filename
             try:
-                if candidate.is_symlink() or not candidate.is_file():
+                if candidate.is_symlink():
+                    scan_complete = False
+                    continue
+                if not candidate.is_file():
                     continue
                 relative = candidate.relative_to(root).as_posix()
                 if should_exclude(relative, output_path, candidate, patterns):
                     continue
                 stat_before = candidate.stat()
                 if stat_before.st_size > max_file_bytes:
+                    scan_complete = False
                     continue
-                # Avoid re-reading unchanged files. A same-size file whose mtime changed is re-hashed.
-                digest, stat_after = hash_file(candidate)
+                previous = known_entries.get(relative, {})
+                same_stat = (
+                    previous.get("exists", True)
+                    and previous.get("sizeBytes") == stat_before.st_size
+                    and previous.get("modifiedNs") == stat_before.st_mtime_ns
+                    and isinstance(previous.get("sha256"), str)
+                )
+                last_hashed_epoch = float(previous.get("lastHashedEpoch", 0) or 0)
+                if same_stat and full_hash_interval > 0 and now_epoch - last_hashed_epoch < full_hash_interval:
+                    digest = previous["sha256"]
+                    stat_after = stat_before
+                    hashed_epoch = last_hashed_epoch
+                else:
+                    # Re-hash changed metadata immediately and periodically re-hash stable files too.
+                    digest, stat_after = hash_file(candidate)
+                    hashed_epoch = time.time()
                 snapshot[relative] = {
                     "relativePath": relative,
                     "sha256": digest,
@@ -217,16 +248,19 @@ def collect_snapshot(
                     "mediaType": mimetypes.guess_type(filename)[0] or "application/octet-stream",
                     "modifiedNs": stat_after.st_mtime_ns,
                     "modifiedAt": iso_from_timestamp(stat_after.st_mtime),
+                    "lastHashedEpoch": hashed_epoch,
                 }
             except (OSError, RuntimeError) as exc:
+                scan_complete = False
                 print(f"[skip] {candidate}: {exc}", file=sys.stderr)
-    return snapshot
+    return snapshot, scan_complete
 
 
 def process_observations(
     manifest: dict[str, Any],
     observed: dict[str, dict[str, Any]],
     occurred_at: str | None = None,
+    scan_complete: bool = True,
 ) -> dict[str, int]:
     """Append artefact versions, observed transformations, and deletion events."""
     now = occurred_at or utc_now()
@@ -254,10 +288,11 @@ def process_observations(
                     "fileModifiedAt": item.get("modifiedAt"),
                     "note": "Filesystem metadata changed while file content fingerprint remained the same.",
                 }, now)
-                previous.update({"sizeBytes": size, "modifiedNs": modified_ns, "modifiedAt": item.get("modifiedAt")})
+                previous.update({"sizeBytes": size, "modifiedNs": modified_ns, "modifiedAt": item.get("modifiedAt"), "lastHashedEpoch": item.get("lastHashedEpoch", previous.get("lastHashedEpoch", 0))})
                 stats["metadataOnly"] += 1
             else:
-                stats["unchanged"] += 1
+                previous["lastHashedEpoch"] = item.get("lastHashedEpoch", previous.get("lastHashedEpoch", 0))
+            stats["unchanged"] += 1
             continue
 
         artifact_id = "art-" + uuid.uuid4().hex
@@ -338,10 +373,14 @@ def process_observations(
             "sizeBytes": size,
             "modifiedNs": modified_ns,
             "modifiedAt": item.get("modifiedAt"),
+            "lastHashedEpoch": item.get("lastHashedEpoch", time.time()),
             "exists": True,
         }
 
-    for relative_path in sorted(set(entries) - set(observed)):
+    # Missing paths are treated as deletions only after a complete scan. If a
+    # folder is unreadable or a file is skipped by the size limit, deletion
+    # conclusions would be unsafe.
+    for relative_path in sorted(set(entries) - set(observed)) if scan_complete else []:
         previous = entries[relative_path]
         if previous.get("exists", True):
             new_event(events, "artifact.deleted-observed", {
@@ -389,6 +428,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output", type=Path, default=None, help="Manifest path. Default: sibling <directory>.traceseed.json.")
     parser.add_argument("--interval", type=float, default=2.0, help="Polling interval in seconds (minimum 0.5; default 2).")
     parser.add_argument("--max-file-mb", type=int, default=512, help="Skip files larger than this many MiB (default 512).")
+    parser.add_argument("--full-hash-interval", type=float, default=30.0, help="Re-hash unchanged files periodically (seconds; default 30). Set 0 to hash every scan.")
     parser.add_argument("--exclude", action="append", default=[], help="Additional relative-path glob to exclude; may be repeated.")
     parser.add_argument("--once", action="store_true", help="Perform one scan and exit.")
     return parser.parse_args(argv)
@@ -404,6 +444,9 @@ def run(args: argparse.Namespace) -> int:
         return 2
     if args.max_file_mb < 1:
         print("--max-file-mb must be at least 1.", file=sys.stderr)
+        return 2
+    if args.full_hash_interval < 0:
+        print("--full-hash-interval cannot be negative.", file=sys.stderr)
         return 2
 
     output = args.output.expanduser().resolve() if args.output else root.parent / (root.name + ".traceseed.json")
@@ -426,14 +469,19 @@ def run(args: argparse.Namespace) -> int:
 
     try:
         while True:
-            snapshot = collect_snapshot(root, output, args.exclude, max_bytes)
-            stats = process_observations(manifest, snapshot)
+            snapshot, scan_complete = collect_snapshot(
+                root, output, args.exclude, max_bytes,
+                known_entries=manifest.get("watchState", {}).get("entries", {}),
+                full_hash_interval=args.full_hash_interval,
+            )
+            stats = process_observations(manifest, snapshot, scan_complete=scan_complete)
             if any(stats[key] for key in ("created", "modified", "metadataOnly", "deleted")) or not output.exists():
                 save_manifest(output, manifest)
                 print(
                     f"[{utc_now()}] created={stats['created']} modified={stats['modified']} "
                     f"metadata-only={stats['metadataOnly']} deleted={stats['deleted']} "
-                    f"tracked={sum(1 for v in manifest['watchState']['entries'].values() if v.get('exists', True))}"
+                    f"tracked={sum(1 for v in manifest['watchState']['entries'].values() if v.get('exists', True))} "
+                    f"scan={'complete' if scan_complete else 'incomplete'}"
                 )
             if args.once:
                 if not output.exists():
