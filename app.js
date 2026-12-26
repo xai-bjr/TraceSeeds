@@ -318,6 +318,7 @@
       }catch(error){showToast("Unable to hash "+file.name+": "+error.message);}
     }
     $("fileInput").value="";
+    if(files.length){showDemo=false;$("resetDemoButton").textContent="Show demo data";}
     await persist();renderAll();
     if(state.artifacts.length)selectNode(state.artifacts[state.artifacts.length-1].id);
     showToast("Files fingerprinted locally. Only metadata and hashes were saved.");
@@ -572,10 +573,11 @@
   async function init() {
     hookEvents();
     await loadState();
+    showDemo=state.artifacts.length===0;
     updateStorageNotice();
     renderAll();
     renderInspector(null);
-    $("resetDemoButton").textContent="Hide demo data";
+    $("resetDemoButton").textContent=showDemo?"Hide demo data":"Show demo data";
     if(state.events.length){
       var chain=await Core.verifyEventChain(state.events);
       if(!chain.valid)showReport("Local history needs attention",[{ok:false,title:"Event chain verification failed",detail:chain.errors.join(" ")}]);
