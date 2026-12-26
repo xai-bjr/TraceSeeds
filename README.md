@@ -45,6 +45,10 @@ No runtime package installation is required. The Node.js test suite uses built-i
 
 Imported manifests replace the current workspace only after confirmation. Export your current manifest first if you want to preserve it.
 
+## Manifest format
+
+The portable format is documented in [docs/manifest-v1.md](docs/manifest-v1.md), with its machine-readable [JSON Schema](docs/manifest-v1.schema.json).
+
 ## Integrity model and security boundaries
 
 - **SHA-256 fingerprints** detect byte differences when compared with a trusted recorded digest. A digest does not prove who created a file, where it came from, or when it existed.
