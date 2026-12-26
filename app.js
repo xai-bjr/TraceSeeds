@@ -435,7 +435,7 @@
       lines.push({ok:false,title:"Manifest signature",detail:"No digital signature is included. This manifest is unsigned."});
     }
     var eventOk=chain.valid;
-    return {valid:validation.valid&&eventOk&&(!manifest.signature||signatureValid),lines:lines};
+    return {valid:validation.valid&&eventOk&&!!manifest.signature&&signatureValid,lines:lines};
   }
 
   async function readJsonFile(file) {
