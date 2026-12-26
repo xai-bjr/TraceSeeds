@@ -25,7 +25,7 @@ The transformation graph must be acyclic. Every input and output ID must refer t
 
 ## Filesystem watcher observations
 
-The optional Python watcher polls one directory and its subdirectories. It records files present during its baseline scan, later content changes, and paths no longer present during a scan. On content change, it creates a new artefact version and a `filesystem-observed` transformation connecting the last observed version to the new one.
+The optional Python 3.10+ watcher polls one directory and its subdirectories (two seconds by default). It checks file size and host-reported modification metadata during each scan, re-hashes unchanged files every 30 seconds by default, and immediately re-hashes files whose metadata changes. Use `--full-hash-interval 0` to hash every file on every scan. It records files present during its baseline scan, later content changes, and paths no longer present during a scan. On content change, it creates a new artefact version and a `filesystem-observed` transformation connecting the last observed version to the new one.
 
 Watcher events use the same canonical JSON and SHA-256 event-chain construction described above, allowing the browser verifier to check a watcher-created manifest.
 
