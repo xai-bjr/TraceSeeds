@@ -1,0 +1,121 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "watcher" / "traceseed_watch.py"
+SPEC = importlib.util.spec_from_file_location("traceseed_watch", MODULE_PATH)
+watcher = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(watcher)
+
+
+class WatcherTests(unittest.TestCase):
+    def test_baseline_records_file_and_event_chain(self):
+        manifest = watcher.empty_manifest()
+        observed = {
+            "notes.txt": {
+                "relativePath": "notes.txt",
+                "sha256": watcher.sha256_text("first"),
+                "sizeBytes": 5,
+                "mediaType": "text/plain",
+                "modifiedNs": 100,
+                "modifiedAt": "2026-12-26T00:00:00.000Z",
+            }
+        }
+        stats = watcher.process_observations(manifest, observed, "2026-12-26T00:00:01.000Z")
+        self.assertEqual(stats["created"], 1)
+        self.assertEqual(len(manifest["artifacts"]), 1)
+        self.assertEqual(manifest["artifacts"][0]["relativePath"], "notes.txt")
+        valid, errors = watcher.verify_event_chain(manifest["events"])
+        self.assertTrue(valid, errors)
+
+    def test_content_change_creates_new_version_and_observed_transformation(self):
+        manifest = watcher.empty_manifest()
+        first = {
+            "notes.txt": {
+                "relativePath": "notes.txt", "sha256": watcher.sha256_text("first"),
+                "sizeBytes": 5, "mediaType": "text/plain", "modifiedNs": 100,
+                "modifiedAt": "2026-12-26T00:00:00.000Z",
+            }
+        }
+        watcher.process_observations(manifest, first, "2026-12-26T00:00:01.000Z")
+        second = {
+            "notes.txt": {
+                "relativePath": "notes.txt", "sha256": watcher.sha256_text("second"),
+                "sizeBytes": 6, "mediaType": "text/plain", "modifiedNs": 200,
+                "modifiedAt": "2026-12-26T00:00:02.000Z",
+            }
+        }
+        stats = watcher.process_observations(manifest, second, "2026-12-26T00:00:03.000Z")
+        self.assertEqual(stats["modified"], 1)
+        self.assertEqual(len(manifest["artifacts"]), 2)
+        self.assertEqual(len(manifest["transformations"]), 1)
+        transform = manifest["transformations"][0]
+        self.assertEqual(transform["statementType"], "filesystem-observed")
+        self.assertEqual(transform["inputIds"], [manifest["artifacts"][0]["id"]])
+        self.assertEqual(transform["outputId"], manifest["artifacts"][1]["id"])
+        valid, errors = watcher.verify_event_chain(manifest["events"])
+        self.assertTrue(valid, errors)
+
+    def test_same_content_metadata_change_does_not_create_false_version(self):
+        manifest = watcher.empty_manifest()
+        digest = watcher.sha256_text("same bytes")
+        first = {"a.txt": {"relativePath": "a.txt", "sha256": digest, "sizeBytes": 10, "mediaType": "text/plain", "modifiedNs": 100, "modifiedAt": None}}
+        watcher.process_observations(manifest, first, "2026-12-26T00:00:01.000Z")
+        second = {"a.txt": {"relativePath": "a.txt", "sha256": digest, "sizeBytes": 10, "mediaType": "text/plain", "modifiedNs": 200, "modifiedAt": None}}
+        stats = watcher.process_observations(manifest, second, "2026-12-26T00:00:02.000Z")
+        self.assertEqual(stats["metadataOnly"], 1)
+        self.assertEqual(len(manifest["artifacts"]), 1)
+        self.assertEqual(len(manifest["transformations"]), 0)
+
+    def test_deletion_is_recorded_without_erasing_history(self):
+        manifest = watcher.empty_manifest()
+        observed = {"a.txt": {"relativePath": "a.txt", "sha256": watcher.sha256_text("a"), "sizeBytes": 1, "mediaType": "text/plain", "modifiedNs": 1, "modifiedAt": None}}
+        watcher.process_observations(manifest, observed, "2026-12-26T00:00:01.000Z")
+        stats = watcher.process_observations(manifest, {}, "2026-12-26T00:00:02.000Z")
+        self.assertEqual(stats["deleted"], 1)
+        self.assertEqual(len(manifest["artifacts"]), 1)
+        self.assertFalse(manifest["watchState"]["entries"]["a.txt"]["exists"])
+
+    def test_unchanged_scan_does_not_append_duplicate_events(self):
+        manifest = watcher.empty_manifest()
+        observed = {"a.txt": {"relativePath": "a.txt", "sha256": watcher.sha256_text("a"), "sizeBytes": 1, "mediaType": "text/plain", "modifiedNs": 1, "modifiedAt": None}}
+        watcher.process_observations(manifest, observed, "2026-12-26T00:00:01.000Z")
+        event_count = len(manifest["events"])
+        stats = watcher.process_observations(manifest, observed, "2026-12-26T00:00:02.000Z")
+        self.assertEqual(stats["unchanged"], 1)
+        self.assertEqual(len(manifest["events"]), event_count)
+
+    def test_event_chain_detects_tampering(self):
+        events = []
+        watcher.new_event(events, "one", {"message": "original"}, "2026-12-26T00:00:01.000Z")
+        watcher.new_event(events, "two", {"message": "second"}, "2026-12-26T00:00:02.000Z")
+        self.assertTrue(watcher.verify_event_chain(events)[0])
+        events[0]["data"]["message"] = "changed"
+        self.assertFalse(watcher.verify_event_chain(events)[0])
+
+    def test_snapshot_excludes_output_and_common_generated_folders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "watch"
+            root.mkdir()
+            (root / "normal.txt").write_text("keep", encoding="utf-8")
+            (root / ".git").mkdir()
+            (root / ".git" / "config").write_text("exclude", encoding="utf-8")
+            output = root / "trace.json"
+            output.write_text("{}", encoding="utf-8")
+            snapshot = watcher.collect_snapshot(root, output)
+            self.assertEqual(set(snapshot), {"normal.txt"})
+
+    def test_existing_signed_manifest_is_not_mutated(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "signed.json"
+            manifest = watcher.empty_manifest()
+            manifest["signature"] = {"algorithm": "ECDSA-P256-SHA256"}
+            watcher.save_manifest(output, manifest)
+            with self.assertRaisesRegex(RuntimeError, "signed and will not be modified"):
+                watcher.load_manifest(output)
+
+
+if __name__ == "__main__":
+    unittest.main()
