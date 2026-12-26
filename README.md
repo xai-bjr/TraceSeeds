@@ -1,72 +1,85 @@
 # TraceSeed
 
-**A visual provenance workspace for understanding where digital files came from, how they changed, and what evidence is available about their history.**
+[![Checks](https://github.com/xai-bjr/TraceSeeds/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/xai-bjr/TraceSeeds/actions/workflows/tests.yml)
 
-TraceSeed turns file relationships into an explorable map. Instead of treating a folder as a flat list, it helps you inspect source artefacts, transformations, derived files, deliveries, and integrity fingerprints.
+**A local-first visual provenance workspace for understanding where digital files came from, how they changed, and what evidence is available about their history.**
 
-> **Current status: interactive UI prototype.** The first release contains a synthetic demonstration graph and browser-local file hashing. It is not yet a complete forensic chain-of-custody system and does not establish ownership, authorship, or the truth of a file's contents.
+TraceSeed turns artefact relationships into an explorable graph. It is designed for people who need to review file lineage, compare content fingerprints, record transformations, and exchange a portable provenance manifest.
 
-## What is in this prototype
+## Current capabilities (0.2 prototype)
 
-- A dark, interactive relationship graph inspired by provenance-analysis workspaces.
-- Color-coded source, transformation, derived, delivery, and evidence nodes.
-- Searchable artefact list and relationship inspector.
-- Pan and zoom controls for the graph.
-- Filters for graph node categories.
-- Keep and remove-from-session controls.
-- Browser-local SHA-256 fingerprinting for files you choose to inspect.
-- Exportable JSON session manifest.
-- Responsive layout for desktop and smaller screens.
+- Interactive relationship graph with pan, zoom, filtering, and connected-node highlighting.
+- Import files into a browser-local workspace and calculate actual SHA-256 fingerprints.
+- Persist artefact metadata, transformation records, and event history in IndexedDB where supported.
+- Record user-described transformations with one or more inputs, one output, tool/version, parameters, timestamp, and notes.
+- Validate manifest structure, required artefact references, and acyclic transformation lineage.
+- Maintain a hash-linked event history and verify the event chain.
+- Export and import versioned JSON provenance manifests.
+- Sign manifests with a browser-generated ECDSA P-256 key and verify signatures using the public key embedded in the manifest.
+- Re-hash a selected file and compare its bytes with a previously recorded digest.
+- Keep the demonstration graph visible or hide it to work with imported artefacts only.
+- Export data without uploading file contents to a server.
 
 ## Run locally
 
-The interface is static HTML, CSS, and JavaScript. No package installation is required.
+Requires a modern browser with Web Crypto and IndexedDB support. HTTPS or localhost is required for cryptographic operations.
 
 ~~~bash
+git clone https://github.com/xai-bjr/TraceSeeds.git
+cd TraceSeeds
 python -m http.server 8000
 ~~~
 
-Open the local server address shown by Python, usually http://localhost:8000.
+Open http://localhost:8000.
 
-You can also deploy the static files with GitHub Pages by selecting the main branch and the root folder in repository Settings → Pages.
+No runtime package installation is required. The Node.js test suite uses built-in modules only.
 
-## Privacy model of the prototype
+## How to use the workspace
 
-- Files selected through Import are read in your browser only to calculate a SHA-256 digest.
-- File contents are not uploaded to a server by this prototype.
-- The imported file's name, size, type, timestamp, and digest are held in the current browser session only.
-- Reloading the page resets imported session data.
-- The included graph is synthetic sample data, not a scan of a real device or dataset.
+1. Select **Import files** and choose one or more files. TraceSeed reads each selected file in the browser to calculate its SHA-256 digest. File bytes are not uploaded or retained.
+2. Select **Record transform**. Choose one or more input artefacts and an output artefact, then enter the operation name, tool, optional version, parameters, and notes.
+3. Select a file node to inspect its recorded digest and lineage. Use **Verify file bytes** to choose a file and compare its current digest and size with the record.
+4. Select **Export manifest** to save a portable JSON manifest.
+5. Select **Sign & export** to sign the manifest with a local ECDSA P-256 key.
+6. Use **Import manifest** to replace the current local workspace from a validated manifest, or **Verify manifest** to inspect an exported manifest without importing it.
 
-**A SHA-256 digest is a content fingerprint. It can help detect whether bytes changed when compared with a trusted earlier digest, but it does not independently prove who created a file, when it was created, or whether its claims are true.**
+Imported manifests replace the current workspace only after confirmation. Export your current manifest first if you want to preserve it.
 
-## Planned engineering direction
+## Integrity model and security boundaries
 
-1. Define a versioned provenance manifest schema.
-2. Add reproducible import and export with parent-child relationships.
-3. Record transformations with tool identity, parameters, timestamps, and input/output digests.
-4. Add optional signed attestations and verifiable manifest history.
-5. Add local persistence and an explicit evidence review workflow.
-6. Build a test suite for graph integrity, manifest validation, and tamper detection.
+- **SHA-256 fingerprints** detect byte differences when compared with a trusted recorded digest. A digest does not prove who created a file, where it came from, or when it existed.
+- **Transformation records** are user-entered statements. TraceSeed does not automatically observe other applications or independently prove that an operation took place.
+- **Hash-linked events** detect changes to the recorded event payloads or ordering when a manifest is verified. They do not prevent a person with control of the local browser profile from replacing the entire workspace and recomputing its history.
+- **ECDSA signatures** verify that the manifest payload matches the public key embedded in that manifest. The key is self-generated in the browser; it does not certify the signer's real-world identity. Establish trust in the public key through a separate trusted channel.
+- The private signing key is stored in browser-local IndexedDB when supported. Clearing browser site data can remove the key. Signed manifests remain verifiable with their included public key.
+- Browser-local storage is not a secure vault. Protect the device account and export important manifests to a separately controlled location.
+- The demo graph contains synthetic example relationships. It is not evidence from a real device or investigation.
 
-These are roadmap items, not completed capabilities.
+## Automated tests
 
-## Technology
+~~~bash
+npm test
+~~~
 
-- Semantic HTML
-- CSS
-- Vanilla JavaScript
-- SVG for the relationship graph
-- Web Crypto API for browser-local SHA-256 hashing
+The test suite covers canonical JSON serialization, SHA-256 output, manifest structure, missing references, cyclic lineage, and event-chain tampering/reordering.
 
-## Safety and scope
+## Roadmap
 
-TraceSeed is a provenance-exploration prototype. It is not a certified forensic tool, malware scanner, digital-signature authority, or proof-of-authenticity service. Do not use it as the sole basis for legal, security, or safety-critical decisions.
+- Automated watchers/connectors that record transformations from supported applications.
+- Import/export adapters for common provenance formats.
+- External timestamping and trusted identity verification.
+- More complete evidence review, timeline, and comparison tools.
+- Cross-browser and accessibility testing.
+- Security review before any forensic or regulated use.
+
+These roadmap items are not claimed as implemented.
+
+## Scope disclaimer
+
+TraceSeed is an experimental provenance exploration and integrity-checking tool. It is not a certified forensic product, malware scanner, trusted timestamp authority, digital identity provider, or proof that a file's content is truthful. Do not use it as the sole basis for legal, security, medical, or safety-critical decisions.
 
 ## Project
 
-- Owner: xai-bjr
 - Brand: TechValorPK
 - Portfolio: https://xai-bjr.github.io/TechValorPK-Offical-website/
 - Repository: https://github.com/xai-bjr/TraceSeeds
-
