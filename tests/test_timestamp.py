@@ -51,5 +51,12 @@ class TimestampTests(unittest.TestCase):
                 timestamp.verify_token(root / "missing.json", root / "missing.tsr", root / "missing-ca.pem")
 
 
+    def test_timestamp_redirect_cannot_downgrade_to_http(self):
+        handler = timestamp.HTTPSOnlyRedirectHandler()
+        request = timestamp.urllib.request.Request("https://tsa.example.test/rfc3161")
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            handler.redirect_request(request, None, 302, "Found", {}, "http://attacker.example.test/redirect")
+
+
 if __name__ == "__main__":
     unittest.main()
