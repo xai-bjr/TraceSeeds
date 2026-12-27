@@ -396,7 +396,7 @@
   function buildManifest() {
     return {
       schema:"traceseed.provenance",version:1,createdAt:new Date().toISOString(),
-      generator:{name:"TraceSeed",version:"0.3.0"},
+      generator:{name:"TraceSeed",version:"0.4.0"},
       notice:"Provenance and transformation records are supplied by the user unless a field explicitly states otherwise. SHA-256 fingerprints identify bytes and signatures verify manifest bytes, not the truth of claims.",
       artifacts:state.artifacts.map(function(a){return Object.assign({},a);}),
       transformations:state.transformations.map(function(t){return Object.assign({},t);}),
