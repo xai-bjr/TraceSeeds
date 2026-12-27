@@ -189,6 +189,8 @@
         name:executable + " · " + actorLabel,
         label:"OS AUDIT",
         kind:"evidence",
+        status:"Windows Security Event 4663",
+        recordedAt:event.occurredAt,
         x:Math.min(1710,(artifact ? artifact.x : 360) + 240),
         y:(artifact ? artifact.y : 180) + 28 + (index % 4) * 28,
         parent:data.artifactId || null,
