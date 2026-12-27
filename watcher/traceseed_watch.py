@@ -13,6 +13,8 @@ import hashlib
 import json
 import mimetypes
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -420,6 +422,139 @@ def save_manifest(output_path: Path, manifest: dict[str, Any]) -> None:
                 pass
 
 
+
+def powershell_executable() -> str:
+    if os.name != "nt":
+        raise RuntimeError("Windows Security auditing is available only on Windows.")
+    executable = shutil.which("powershell.exe") or shutil.which("powershell") or shutil.which("pwsh.exe") or shutil.which("pwsh")
+    if not executable:
+        raise RuntimeError("PowerShell was not found. Windows PowerShell 5.1 or PowerShell 7 is required.")
+    return executable
+
+
+def poll_windows_security_audit(
+    root: Path,
+    manifest: dict[str, Any],
+    max_events: int = 1000,
+) -> int:
+    """Append Windows Security Event 4663 records for the selected watched folder."""
+    script = Path(__file__).with_name("windows_security_audit.ps1")
+    if not script.is_file():
+        raise RuntimeError(f"Windows audit reader script is missing: {script}")
+    executable = powershell_executable()
+    watch_state = manifest.setdefault("watchState", {})
+    audit_state = watch_state.setdefault("windowsSecurityAudit", {})
+    root_hash = sha256_text(str(root.resolve()).casefold())
+    existing_root_hash = audit_state.get("rootPathHash")
+    if existing_root_hash and existing_root_hash != root_hash:
+        raise RuntimeError(
+            "This manifest's Windows audit cursor belongs to a different watched folder. "
+            "Use a separate manifest for each audited folder."
+        )
+
+    command = [
+        executable, "-NoLogo", "-NoProfile", "-NonInteractive",
+        "-ExecutionPolicy", "Bypass", "-File", str(script),
+        "-RootPath", str(root.resolve()), "-MaxEvents", str(max_events),
+    ]
+    initializing = "lastRecordId" not in audit_state
+    if initializing:
+        command.append("-InitializeCursor")
+    else:
+        command.extend(["-SinceRecordId", str(int(audit_state["lastRecordId"]))])
+
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"Could not query the Windows Security log: {exc}") from exc
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or f"PowerShell exited {result.returncode}").strip()
+        raise RuntimeError(
+            "Could not read the Windows Security log. Run the watcher from an elevated PowerShell "
+            "session and verify Audit File System is enabled. Details: " + detail
+        )
+
+    try:
+        payload = json.loads(result.stdout.strip() or "{}")
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Windows audit reader returned invalid JSON: " + result.stdout[:500]) from exc
+    if not isinstance(payload, dict):
+        raise RuntimeError("Windows audit reader returned an unexpected response.")
+    last_record_id = int(payload.get("lastRecordId", audit_state.get("lastRecordId", 0)))
+    records = payload.get("events", [])
+    if isinstance(records, dict):
+        records = [records]
+    if not isinstance(records, list):
+        raise RuntimeError("Windows audit reader returned an invalid events array.")
+
+    captured_at = utc_now()
+    if initializing:
+        audit_state.update({
+            "rootPathHash": root_hash,
+            "lastRecordId": last_record_id,
+            "baselineCapturedAt": captured_at,
+            "source": "Windows Security Event Log / Event 4663",
+        })
+        return 0
+
+    entries = watch_state.setdefault("entries", {})
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        relative_path = str(record.get("relativePath") or "")
+        entry = entries.get(relative_path, {})
+        process_id_hex = str(record.get("processIdHex") or "")
+        process_id = None
+        try:
+            process_id = int(process_id_hex, 16) if process_id_hex.lower().startswith("0x") else int(process_id_hex)
+        except (TypeError, ValueError):
+            pass
+        actor = {
+            "sid": record.get("subjectSid") or None,
+            "account": record.get("subjectUserName") or None,
+            "domain": record.get("subjectDomainName") or None,
+            "logonId": record.get("subjectLogonId") or None,
+        }
+        process = {
+            "pid": process_id,
+            "pidHex": process_id_hex or None,
+            "executable": record.get("processName") or None,
+        }
+        access = {
+            "mask": record.get("accessMask") or None,
+            "rights": record.get("accesses") or None,
+            "handleId": record.get("handleId") or None,
+        }
+        data = {
+            "captureMethod": "windows-security-audit-4663",
+            "windowsEventId": int(record.get("eventId") or 4663),
+            "windowsRecordId": int(record.get("recordId") or 0),
+            "computer": record.get("computer") or None,
+            "relativePath": relative_path,
+            "artifactId": entry.get("artifactId"),
+            "actor": actor,
+            "process": process,
+            "access": access,
+            "eventTimeSource": "Windows Security Event Log host clock; not an external trusted timestamp.",
+            "capturedAt": captured_at,
+        }
+        new_event(
+            manifest.setdefault("events", []),
+            "os.file-access-attributed",
+            data,
+            occurred_at=record.get("eventTime") or captured_at,
+        )
+
+    audit_state.update({
+        "rootPathHash": root_hash,
+        "lastRecordId": last_record_id,
+        "lastPolledAt": captured_at,
+        "source": "Windows Security Event Log / Event 4663",
+    })
+    return len(records)
+
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Observe file creation, content changes and deletion, and append TraceSeed provenance records."
@@ -431,6 +566,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--full-hash-interval", type=float, default=30.0, help="Re-hash unchanged files periodically (seconds; default 30). Set 0 to hash every scan.")
     parser.add_argument("--exclude", action="append", default=[], help="Additional relative-path glob to exclude; may be repeated.")
     parser.add_argument("--once", action="store_true", help="Perform one scan and exit.")
+    parser.add_argument("--windows-audit", action="store_true", help="Capture actor, executable, PID and access rights from Windows Security Event 4663. Requires a configured folder SACL and elevated PowerShell.")
+    parser.add_argument("--windows-audit-max-events", type=int, default=1000, help="Maximum Windows Security events processed per poll (1-10000).")
     return parser.parse_args(argv)
 
 
@@ -448,6 +585,12 @@ def run(args: argparse.Namespace) -> int:
     if args.full_hash_interval < 0:
         print("--full-hash-interval cannot be negative.", file=sys.stderr)
         return 2
+    if args.windows_audit and os.name != "nt":
+        print("--windows-audit is only supported on Windows.", file=sys.stderr)
+        return 2
+    if args.windows_audit_max_events < 1 or args.windows_audit_max_events > 10000:
+        print("--windows-audit-max-events must be between 1 and 10000.", file=sys.stderr)
+        return 2
 
     output = args.output.expanduser().resolve() if args.output else root.parent / (root.name + ".traceseed.json")
     try:
@@ -464,7 +607,12 @@ def run(args: argparse.Namespace) -> int:
     print(f"Watching: {root}")
     print(f"Manifest: {output}")
     print("Captured data: relative paths, sizes, host-reported modification times, SHA-256 digests, and observations.")
-    print("Not captured: file contents, user identity, responsible application, or trusted timestamps.")
+    if args.windows_audit:
+        print("Windows attribution: Security Event 4663 account/SID, executable, PID and access rights.")
+        print("Attribution is OS-reported and depends on a correctly configured SACL and Security log.")
+    else:
+        print("Not captured: user identity or responsible application. Add --windows-audit on Windows to enable OS auditing.")
+    print("No external trusted timestamp is created by the filesystem watcher.")
     print("Press Ctrl+C to stop.\n")
 
     try:
@@ -475,12 +623,22 @@ def run(args: argparse.Namespace) -> int:
                 full_hash_interval=args.full_hash_interval,
             )
             stats = process_observations(manifest, snapshot, scan_complete=scan_complete)
-            if any(stats[key] for key in ("created", "modified", "metadataOnly", "deleted")) or not output.exists():
+            attributed_count = 0
+            if args.windows_audit:
+                try:
+                    attributed_count = poll_windows_security_audit(root, manifest, args.windows_audit_max_events)
+                except RuntimeError as audit_error:
+                    last_warning = float(manifest.get("watchState", {}).get("windowsAuditWarningAt", 0) or 0)
+                    if time.time() - last_warning >= 60:
+                        print(f"[Windows audit warning] {audit_error}", file=sys.stderr)
+                        manifest.setdefault("watchState", {})["windowsAuditWarningAt"] = time.time()
+            if any(stats[key] for key in ("created", "modified", "metadataOnly", "deleted")) or attributed_count or not output.exists():
                 save_manifest(output, manifest)
                 print(
                     f"[{utc_now()}] created={stats['created']} modified={stats['modified']} "
                     f"metadata-only={stats['metadataOnly']} deleted={stats['deleted']} "
                     f"tracked={sum(1 for v in manifest['watchState']['entries'].values() if v.get('exists', True))} "
+                    f"attributed={attributed_count} "
                     f"scan={'complete' if scan_complete else 'incomplete'}"
                 )
             if args.once:
