@@ -20,7 +20,13 @@ $auditFlags = [System.Security.AccessControl.AuditFlags]::Success
 # remove only the exact rule TraceSeed added, never every pre-existing
 # Everyone audit rule on the folder.
 $rootBytes = [System.Text.Encoding]::UTF8.GetBytes($resolvedRoot.ToLowerInvariant())
-$rootHashBytes = [System.Security.Cryptography.SHA256]::HashData($rootBytes)
+$shaProvider = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $rootHashBytes = $shaProvider.ComputeHash($rootBytes)
+}
+finally {
+    $shaProvider.Dispose()
+}
 $rootHash = [System.BitConverter]::ToString($rootHashBytes).Replace("-", "").ToLowerInvariant()
 $stateDirectory = Join-Path $env:ProgramData "TraceSeed"
 $statePath = Join-Path $stateDirectory ("windows-audit-" + $rootHash + ".json")
