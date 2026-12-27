@@ -432,6 +432,67 @@ def powershell_executable() -> str:
     return executable
 
 
+def append_windows_security_records(
+    manifest: dict[str, Any],
+    records: list[dict[str, Any]],
+    captured_at: str | None = None,
+) -> int:
+    """Append parsed Windows Security Event 4663 records to the manifest chain."""
+    captured_at = captured_at or utc_now()
+    watch_state = manifest.setdefault("watchState", {})
+    entries = watch_state.setdefault("entries", {})
+    event_log = manifest.setdefault("events", [])
+    appended = 0
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        relative_path = str(record.get("relativePath") or "")
+        entry = entries.get(relative_path, {})
+        process_id_hex = str(record.get("processIdHex") or "")
+        process_id = None
+        try:
+            process_id = int(process_id_hex, 16) if process_id_hex.lower().startswith("0x") else int(process_id_hex)
+        except (TypeError, ValueError):
+            pass
+        actor = {
+            "sid": record.get("subjectSid") or None,
+            "account": record.get("subjectUserName") or None,
+            "domain": record.get("subjectDomainName") or None,
+            "logonId": record.get("subjectLogonId") or None,
+        }
+        process = {
+            "pid": process_id,
+            "pidHex": process_id_hex or None,
+            "executable": record.get("processName") or None,
+        }
+        access = {
+            "mask": record.get("accessMask") or None,
+            "rights": record.get("accesses") or None,
+            "handleId": record.get("handleId") or None,
+        }
+        data = {
+            "captureMethod": "windows-security-audit-4663",
+            "windowsEventId": int(record.get("eventId") or 4663),
+            "windowsRecordId": int(record.get("recordId") or 0),
+            "computer": record.get("computer") or None,
+            "relativePath": relative_path,
+            "artifactId": entry.get("artifactId"),
+            "actor": actor,
+            "process": process,
+            "access": access,
+            "eventTimeSource": "Windows Security Event Log host clock; not an external trusted timestamp.",
+            "capturedAt": captured_at,
+        }
+        new_event(
+            event_log,
+            "os.file-access-attributed",
+            data,
+            occurred_at=record.get("eventTime") or captured_at,
+        )
+        appended += 1
+    return appended
+
+
 def poll_windows_security_audit(
     root: Path,
     manifest: dict[str, Any],
@@ -497,63 +558,14 @@ def poll_windows_security_audit(
         })
         return 0
 
-    entries = watch_state.setdefault("entries", {})
-    for record in records:
-        if not isinstance(record, dict):
-            continue
-        relative_path = str(record.get("relativePath") or "")
-        entry = entries.get(relative_path, {})
-        process_id_hex = str(record.get("processIdHex") or "")
-        process_id = None
-        try:
-            process_id = int(process_id_hex, 16) if process_id_hex.lower().startswith("0x") else int(process_id_hex)
-        except (TypeError, ValueError):
-            pass
-        actor = {
-            "sid": record.get("subjectSid") or None,
-            "account": record.get("subjectUserName") or None,
-            "domain": record.get("subjectDomainName") or None,
-            "logonId": record.get("subjectLogonId") or None,
-        }
-        process = {
-            "pid": process_id,
-            "pidHex": process_id_hex or None,
-            "executable": record.get("processName") or None,
-        }
-        access = {
-            "mask": record.get("accessMask") or None,
-            "rights": record.get("accesses") or None,
-            "handleId": record.get("handleId") or None,
-        }
-        data = {
-            "captureMethod": "windows-security-audit-4663",
-            "windowsEventId": int(record.get("eventId") or 4663),
-            "windowsRecordId": int(record.get("recordId") or 0),
-            "computer": record.get("computer") or None,
-            "relativePath": relative_path,
-            "artifactId": entry.get("artifactId"),
-            "actor": actor,
-            "process": process,
-            "access": access,
-            "eventTimeSource": "Windows Security Event Log host clock; not an external trusted timestamp.",
-            "capturedAt": captured_at,
-        }
-        new_event(
-            manifest.setdefault("events", []),
-            "os.file-access-attributed",
-            data,
-            occurred_at=record.get("eventTime") or captured_at,
-        )
-
+    appended = append_windows_security_records(manifest, records, captured_at)
     audit_state.update({
         "rootPathHash": root_hash,
         "lastRecordId": last_record_id,
         "lastPolledAt": captured_at,
         "source": "Windows Security Event Log / Event 4663",
     })
-    return len(records)
-
-
+    return appended
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
