@@ -1,15 +1,15 @@
-import importlib.util
+import argparse
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "watcher" / "traceseed_watch.py"
-SPEC = importlib.util.spec_from_file_location("traceseed_watch", MODULE_PATH)
-watcher = importlib.util.module_from_spec(SPEC)
-assert SPEC.loader is not None
-SPEC.loader.exec_module(watcher)
+WATCHER_DIR = Path(__file__).resolve().parents[1] / "watcher"
+sys.path.insert(0, str(WATCHER_DIR))
+import traceseed_watch as watcher
+import traceseed_run as native_runner
 
 
 class WatcherTests(unittest.TestCase):
