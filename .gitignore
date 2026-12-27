@@ -224,3 +224,7 @@ __marimo__/
 
 # Local TraceSeed watcher manifests may contain private filenames and hashes
 *.traceseed.json
+
+# RFC 3161 timestamp artefacts can disclose project history and should stay local
+*.traceseed.json.tsr
+*.traceseed.json.timestamp.json
