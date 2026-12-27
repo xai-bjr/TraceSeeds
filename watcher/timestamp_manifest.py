@@ -66,6 +66,12 @@ def run_openssl(openssl: str, arguments: list[str], timeout: float = 30.0) -> su
     return result
 
 
+class HTTPSOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        validate_tsa_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def post_timestamp_query(url: str, request_bytes: bytes, timeout: float = 30.0) -> tuple[bytes, str]:
     validate_tsa_url(url)
     request = urllib.request.Request(
@@ -79,7 +85,8 @@ def post_timestamp_query(url: str, request_bytes: bytes, timeout: float = 30.0) 
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        opener = urllib.request.build_opener(HTTPSOnlyRedirectHandler())
+        with opener.open(request, timeout=timeout) as response:
             validate_tsa_url(response.geturl())
             content_type = response.headers.get("Content-Type", "")
             body = response.read(4 * 1024 * 1024 + 1)
@@ -219,7 +226,9 @@ def create_timestamp(
                 "valid": True,
                 "verifiedAtLocal": utc_now(),
                 "trustedCaBundleFile": ca_file.name,
+                "trustedCaBundleSha256": sha256_file(ca_file),
                 "untrustedChainFile": untrusted_chain.name if untrusted_chain else None,
+                "untrustedChainSha256": sha256_file(untrusted_chain) if untrusted_chain else None,
                 "result": (verified.stdout + verified.stderr).strip(),
                 "tokenInfo": (token_info.stdout + token_info.stderr).strip()[:16000],
             },
