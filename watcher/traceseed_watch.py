@@ -636,15 +636,20 @@ def run(args: argparse.Namespace) -> int:
             )
             stats = process_observations(manifest, snapshot, scan_complete=scan_complete)
             attributed_count = 0
+            audit_cursor_changed = False
             if args.windows_audit:
+                prior_audit = manifest.get("watchState", {}).get("windowsSecurityAudit", {})
+                prior_cursor = prior_audit.get("lastRecordId")
                 try:
                     attributed_count = poll_windows_security_audit(root, manifest, args.windows_audit_max_events)
+                    current_cursor = manifest.get("watchState", {}).get("windowsSecurityAudit", {}).get("lastRecordId")
+                    audit_cursor_changed = prior_cursor != current_cursor
                 except RuntimeError as audit_error:
                     last_warning = float(manifest.get("watchState", {}).get("windowsAuditWarningAt", 0) or 0)
                     if time.time() - last_warning >= 60:
                         print(f"[Windows audit warning] {audit_error}", file=sys.stderr)
                         manifest.setdefault("watchState", {})["windowsAuditWarningAt"] = time.time()
-            if any(stats[key] for key in ("created", "modified", "metadataOnly", "deleted")) or attributed_count or not output.exists():
+            if any(stats[key] for key in ("created", "modified", "metadataOnly", "deleted")) or attributed_count or audit_cursor_changed or not output.exists():
                 save_manifest(output, manifest)
                 print(
                     f"[{utc_now()}] created={stats['created']} modified={stats['modified']} "
