@@ -155,5 +155,67 @@ class WatcherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
 
+    def test_windows_audit_event_maps_account_process_and_artifact(self):
+        manifest = watcher.empty_manifest()
+        manifest["watchState"]["entries"]["report.txt"] = {
+            "artifactId": "art-report", "sha256": "a" * 64,
+            "sizeBytes": 7, "modifiedNs": 10, "exists": True
+        }
+        count = watcher.append_windows_security_records(manifest, [{
+            "eventId": 4663, "recordId": 12345,
+            "eventTime": "2026-12-27T01:00:00Z", "computer": "WORKSTATION",
+            "relativePath": "report.txt", "subjectSid": "S-1-5-21-100",
+            "subjectUserName": "student", "subjectDomainName": "WORKSTATION",
+            "subjectLogonId": "0xabc", "processIdHex": "0x458",
+            "processName": r"C:\Windows\System32\notepad.exe",
+            "accesses": "WriteData", "accessMask": "0x2", "handleId": "0x10"
+        }], "2026-12-27T01:00:01Z")
+        self.assertEqual(count, 1)
+        event = manifest["events"][0]
+        self.assertEqual(event["type"], "os.file-access-attributed")
+        self.assertEqual(event["data"]["artifactId"], "art-report")
+        self.assertEqual(event["data"]["actor"]["account"], "student")
+        self.assertEqual(event["data"]["process"]["pid"], 1112)
+        self.assertEqual(event["data"]["process"]["executable"], r"C:\Windows\System32\notepad.exe")
+        self.assertTrue(watcher.verify_event_chain(manifest["events"])[0])
+
+    def test_native_process_wrapper_records_actor_pid_and_output_lineage(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source.txt"
+            output = root / "output.txt"
+            manifest_path = root / "history.traceseed.json"
+            source.write_text("hello trace", encoding="utf-8")
+            script = (
+                "from pathlib import Path; import sys; "
+                "Path(sys.argv[2]).write_text(Path(sys.argv[1]).read_text().upper(), encoding='utf-8')"
+            )
+            args = argparse.Namespace(
+                manifest=manifest_path,
+                tool="Test Native Application",
+                version="1.0",
+                input=[Path("source.txt")],
+                output=[Path("output.txt")],
+                cwd=root,
+                timeout=10,
+                record_command=False,
+                command=[sys.executable, "-c", script, "source.txt", "output.txt"],
+            )
+            exit_code = native_runner.run(args)
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(output.read_text(encoding="utf-8"), "HELLO TRACE")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(manifest["artifacts"]), 2)
+            self.assertEqual(len(manifest["transformations"]), 1)
+            transform = manifest["transformations"][0]
+            self.assertEqual(transform["statementType"], "process-observed")
+            self.assertEqual(transform["tool"], "Test Native Application")
+            completed = [event for event in manifest["events"] if event["type"] == "native.process-completed"][0]
+            self.assertIsNotNone(completed["data"]["processId"])
+            self.assertIsNotNone(completed["data"]["actor"]["account"])
+            self.assertIsNone(completed["data"]["commandArguments"])
+            self.assertTrue(watcher.verify_event_chain(manifest["events"])[0])
+
+
 if __name__ == "__main__":
     unittest.main()
