@@ -43,7 +43,8 @@ def path_label(path: Path, working_directory: Path) -> tuple[str, str]:
 
 
 def capture_artifact(path: Path, working_directory: Path, kind: str, role: str) -> dict[str, Any]:
-    resolved = path.expanduser().resolve()
+    expanded = path.expanduser()
+    resolved = (expanded if expanded.is_absolute() else working_directory / expanded).resolve()
     if not resolved.is_file():
         raise FileNotFoundError(f"{role.capitalize()} file not found: {resolved}")
     digest, stat = hash_file(resolved)
@@ -183,7 +184,7 @@ def run(args: argparse.Namespace) -> int:
     output_artifacts: list[dict[str, Any]] = []
     output_errors: list[str] = []
     input_path_hashes = {
-        str(path.expanduser().resolve()): item["sha256"]
+        str((path.expanduser() if path.expanduser().is_absolute() else cwd / path.expanduser()).resolve()): item["sha256"]
         for path, item in zip(args.input, input_artifacts)
     }
     for path in output_paths:
