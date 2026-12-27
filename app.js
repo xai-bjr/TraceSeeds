@@ -175,11 +175,33 @@
     var hashes = artifacts.map(function (a, index) {
       return {id:"hash-" + a.id,name:"SHA-256 fingerprint",label:"SHA-256",kind:"evidence",x:Math.min(1740,a.x+110),y:a.y-30,parent:a.id,artifact:a,group:"integrity"};
     });
-    return {artifacts:artifacts,transforms:transforms,hashes:hashes};
+    var audits = state.events.filter(function (event) {
+      return event && event.type === "os.file-access-attributed" && event.data;
+    }).map(function (event, index) {
+      var data = event.data || {};
+      var account = data.actor || {};
+      var process = data.process || {};
+      var artifact = artifacts.find(function (item) { return item.id === data.artifactId; });
+      var actorLabel = [account.domain, account.account].filter(Boolean).join("\\") || "Unknown account";
+      var executable = process.executable ? process.executable.split(/[\\/]/).pop() : "Unknown process";
+      return {
+        id:"audit-" + event.id,
+        name:executable + " · " + actorLabel,
+        label:"OS AUDIT",
+        kind:"evidence",
+        x:Math.min(1710,(artifact ? artifact.x : 360) + 240),
+        y:(artifact ? artifact.y : 180) + 28 + (index % 4) * 28,
+        parent:data.artifactId || null,
+        group:"windows-security",
+        auditEvent:event,
+        detail:"Windows Security Event 4663 recorded an access operation for this path."
+      };
+    });
+    return {artifacts:artifacts,transforms:transforms,hashes:hashes,audits:audits};
   }
   function allNodes() {
     var real = actualNodes();
-    return (showDemo ? demoFiles.concat(demoTransforms,demoEvidence) : []).concat(real.artifacts,real.transforms,real.hashes);
+    return (showDemo ? demoFiles.concat(demoTransforms,demoEvidence) : []).concat(real.artifacts,real.transforms,real.hashes,real.audits);
   }
   function allFiles() {
     return (showDemo ? demoFiles : []).concat(state.artifacts.map(function (a) { return Object.assign({},a,{demo:false}); }));
@@ -198,7 +220,9 @@
         edges.push({from:t.id,to:t.outputId,type:"lineage"});
       });
     });
-    actualNodes().hashes.forEach(function (h) { edges.push({from:h.parent,to:h.id,type:"attests"}); });
+    var realNodes = actualNodes();
+    realNodes.hashes.forEach(function (h) { edges.push({from:h.parent,to:h.id,type:"attests"}); });
+    realNodes.audits.forEach(function (a) { if(a.parent) edges.push({from:a.parent,to:a.id,type:"attests"}); });
     return edges;
   }
   function enabledKinds() {
@@ -276,6 +300,10 @@
     var children=edges.filter(function(e){return e.from===node.id;}).map(function(e){return nodeById(e.to);}).filter(Boolean);
     var artifact=state.artifacts.find(function(a){return a.id===node.id;});
     var transform=state.transformations.find(function(t){return t.id===node.id;});
+    var auditData=node.auditEvent&&node.auditEvent.data?node.auditEvent.data:null;
+    var auditActor=auditData&&auditData.actor?auditData.actor:{};
+    var auditProcess=auditData&&auditData.process?auditData.process:{};
+    var auditAccess=auditData&&auditData.access?auditData.access:{};
     var hash=node.sha256||node.sha||"";
     body.innerHTML='<div class="detail-kind"><i style="background:'+colorFor(node.kind)+'"></i>'+escapeHtml((node.kind||"artefact").toUpperCase())+' · '+escapeHtml(node.status||"Recorded")+'</div>'+
       '<p class="detail-description">'+escapeHtml(node.description||node.detail||(node.demo?"Synthetic demonstration node.":"Recorded provenance entry."))+'</p>'+
@@ -285,6 +313,7 @@
       '<div class="detail-cell"><span>Relationships</span><strong>'+(parents.length+children.length)+'</strong></div></div>'+
       (hash?'<div class="hash-box"><span>SHA-256 '+(node.demo?"· SYNTHETIC SAMPLE":"· CONTENT FINGERPRINT")+'</span><code>'+escapeHtml(hash)+'</code></div>':"")+
       (transform?'<div class="detail-links"><span class="detail-chip">Tool: '+escapeHtml(transform.tool)+'</span><span class="detail-chip">Inputs: '+transform.inputIds.length+'</span><span class="detail-chip">Output: '+escapeHtml(transform.outputId)+'</span></div>':"")+
+      (auditData?'<div class="detail-grid"><div class="detail-cell"><span>Windows account</span><strong>'+escapeHtml([auditActor.domain,auditActor.account].filter(Boolean).join("\\\\")||"Unknown")+'</strong></div><div class="detail-cell"><span>Account SID</span><strong>'+escapeHtml(auditActor.sid||"Not supplied")+'</strong></div><div class="detail-cell"><span>Application</span><strong>'+escapeHtml(auditProcess.executable||"Not supplied")+'</strong></div><div class="detail-cell"><span>Process ID</span><strong>'+escapeHtml(String(auditProcess.pid!=null?auditProcess.pid:(auditProcess.pidHex||"Unknown")))+'</strong></div><div class="detail-cell"><span>Access rights</span><strong>'+escapeHtml(auditAccess.rights||auditAccess.mask||"Not supplied")+'</strong></div><div class="detail-cell"><span>Windows record</span><strong>'+escapeHtml(String(auditData.windowsRecordId||"Unknown"))+'</strong></div></div><p class="detail-caveat">Captured from the local Windows Security log, Event 4663. The account and process fields are OS-reported; this record is not an external timestamp or proof of intent.</p>':"")+
       '<div class="detail-links"><span class="detail-chip">Parents: '+parents.length+'</span><span class="detail-chip">Children: '+children.length+'</span><span class="detail-chip">'+escapeHtml(node.group||"workspace")+'</span></div>'+
       (artifact?'<div class="inspector-actions"><button class="button button-primary" id="verifySelectedFile" type="button">Verify file bytes</button><button class="button button-quiet" id="recordFromSelected" type="button">Record transform</button></div>':"")+
       '<p class="detail-caveat">'+(node.demo?"Synthetic example only. This is not evidence from a real file. ":"")+'A SHA-256 digest can detect a byte mismatch against a trusted recorded digest; it does not prove authorship, source, time, or truth of content.</p>';
