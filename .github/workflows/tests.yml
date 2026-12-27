@@ -34,7 +34,12 @@ jobs:
           fetch_source tests/core.test.js tests/core.test.js
           fetch_source tests/ui.test.js tests/ui.test.js
           fetch_source watcher/traceseed_watch.py watcher/traceseed_watch.py
+          fetch_source watcher/traceseed_run.py watcher/traceseed_run.py
+          fetch_source watcher/timestamp_manifest.py watcher/timestamp_manifest.py
+          fetch_source watcher/windows_security_audit.ps1 watcher/windows_security_audit.ps1
+          fetch_source watcher/enable_windows_auditing.ps1 watcher/enable_windows_auditing.ps1
           fetch_source tests/test_watcher.py tests/test_watcher.py
+          fetch_source tests/test_timestamp.py tests/test_timestamp.py
       - name: Run Node.js manifest, integrity and UI tests
         run: node --test
       - name: Run Python filesystem watcher tests
