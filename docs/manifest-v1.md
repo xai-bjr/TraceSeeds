@@ -46,6 +46,20 @@ python watcher/traceseed_watch.py ./folder-to-watch --output ./folder-history.tr
 
 By default, the manifest is placed beside the watched directory. Keep the manifest outside the watched directory and protect it from modification. Import the generated JSON in the TraceSeed browser app using **Import manifest**.
 
+## Windows Security audit activity
+
+On Windows, the optional Security Event 4663 reader can append OS-reported actor and process attribution to the event log: account/domain/SID, process executable, PID, object path and access rights. It requires a matching folder SACL and Audit File System success policy. The browser graph shows these records as evidence nodes linked to a known artefact when its path is present in the watcher's index.
+
+Windows audit setup and operational limits are documented in [windows-attribution.md](windows-attribution.md). A local administrator can change SACLs/policy or clear local logs; this is not tamper-proof against an administrator.
+
+## Native process execution
+
+The CLI wrapper creates `process-observed` transformation records for explicitly supplied input and output files and records the launched process ID and current account. Raw command arguments are not saved unless the operator opts in. See [native-integrations.md](native-integrations.md).
+
+## External timestamp tokens
+
+An RFC 3161 token is stored beside the manifest, not inside it, so the exact file bytes remain unchanged. Verification uses OpenSSL and a trusted CA bundle selected by the operator. See [external-timestamps.md](external-timestamps.md).
+
 ## Event-chain construction
 
 Each event has the following hash payload:
