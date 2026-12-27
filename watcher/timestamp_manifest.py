@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -79,6 +80,7 @@ def post_timestamp_query(url: str, request_bytes: bytes, timeout: float = 30.0) 
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
+            validate_tsa_url(response.geturl())
             content_type = response.headers.get("Content-Type", "")
             body = response.read(4 * 1024 * 1024 + 1)
             if len(body) > 4 * 1024 * 1024:
@@ -97,17 +99,22 @@ def post_timestamp_query(url: str, request_bytes: bytes, timeout: float = 30.0) 
 
 def atomic_write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".traceseed-tmp")
+    temp_path: Path | None = None
     try:
-        with temp.open("wb") as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=path.parent, prefix=".traceseed-ts-", suffix=".tmp", delete=False
+        ) as handle:
+            temp_path = Path(handle.name)
             handle.write(data)
             handle.flush()
-        temp.replace(path)
+            os.fsync(handle.fileno())
+        os.replace(temp_path, path)
     finally:
-        try:
-            temp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        if temp_path and temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
 
 
 def verify_token(
@@ -161,6 +168,10 @@ def create_timestamp(
     token_output = (token_output or manifest_path.with_name(manifest_path.name + ".tsr")).resolve()
     sidecar_output = (sidecar_output or manifest_path.with_name(manifest_path.name + ".timestamp.json")).resolve()
 
+    if token_output == manifest_path or sidecar_output == manifest_path:
+        raise ValueError("Timestamp token and sidecar outputs must not overwrite the manifest.")
+    if token_output == sidecar_output:
+        raise ValueError("Timestamp token and sidecar must use different output paths.")
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Manifest not found: {manifest_path}")
     if not ca_file.is_file():
