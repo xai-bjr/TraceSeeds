@@ -41,6 +41,7 @@ try {
         if ($savedState.rootPathHash -ne $rootHash) {
             throw "Saved audit state does not match the selected folder. No changes were made."
         }
+        $removeStateRecord = $true
         if ($savedState.addedByTraceSeed -eq $true) {
             $acl = Get-Acl -LiteralPath $resolvedRoot -Audit
             $exact = @($acl.Audit | Where-Object {
@@ -57,15 +58,27 @@ try {
                 Write-Host "Removed the exact TraceSeed audit rule from: $resolvedRoot"
             }
             else {
-                Write-Warning "The exact TraceSeed rule was not found. No other audit entries were changed."
+                Write-Warning "The exact TraceSeed rule was not found. The state record was retained; no other audit entries were changed."
+                $removeStateRecord = $false
             }
         }
         else {
             Write-Host "The matching audit rule existed before TraceSeed setup; it was left untouched."
         }
-        Remove-Item -LiteralPath $statePath -Force
+        if ($removeStateRecord) {
+            Remove-Item -LiteralPath $statePath -Force
+        }
         Write-Host "The system-wide Audit File System policy was not disabled."
         exit 0
+    }
+
+    $previouslyOwnedRule = $false
+    if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+        $previousState = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        if ($previousState.rootPathHash -ne $rootHash) {
+            throw "Existing TraceSeed state belongs to a different folder. No changes were made."
+        }
+        $previouslyOwnedRule = ($previousState.addedByTraceSeed -eq $true)
     }
 
     $acl = Get-Acl -LiteralPath $resolvedRoot -Audit
@@ -91,7 +104,7 @@ try {
     New-Item -ItemType Directory -Force -Path $stateDirectory | Out-Null
     [pscustomobject]@{
         rootPathHash = $rootHash
-        addedByTraceSeed = (-not $hasEquivalent)
+        addedByTraceSeed = ((-not $hasEquivalent) -or $previouslyOwnedRule)
         rootLabel = (Split-Path -Leaf $resolvedRoot)
         configuredAt = [DateTime]::UtcNow.ToString("o")
         principalSid = $everyone.Value
